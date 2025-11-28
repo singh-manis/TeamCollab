@@ -14,52 +14,73 @@ const server = http.createServer(app);
 
 // Middleware
 app.use(cors({
-    origin: process.env.CLIENT_URL || "http://localhost:3000",
+    origin: [process.env.CLIENT_URL || "http://localhost:3000", "http://localhost:4000"],
     methods: ["GET", "POST", "PUT", "DELETE"],
     credentials: true
 }));
 app.use(express.json());
 
-// Database Connection
-sequelize.authenticate()
-    .then(() => console.log('Database connected...'))
-    .catch(err => console.log('Error: ' + err));
+// Database Sync
+sequelize.sync({ alter: true })
+    .then(() => console.log('Database synced'))
+    .catch(err => console.log('Error syncing database:', err));
 
-// Socket.io
-const io = new Server(server, {
-    cors: {
-        origin: process.env.CLIENT_URL || "http://localhost:3000",
-        methods: ["GET", "POST"]
-    }
-});
-
-io.on('connection', (socket) => {
-    console.log('User connected:', socket.id);
-
-    socket.on('join_project', (projectId) => {
-        socket.join(`project_${projectId}`);
-        console.log(`User ${socket.id} joined project_${projectId}`);
-    });
-
-    socket.on('disconnect', () => {
-        console.log('User disconnected:', socket.id);
-    });
-});
-
-// Make io available in routes
-app.use((req, res, next) => {
-    req.io = io;
-    next();
-});
-
-// Routes
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/projects', require('./routes/projectRoutes'));
 app.use('/api/tasks', require('./routes/taskRoutes'));
+app.use('/api/messages', require('./routes/messageRoutes'));
+app.use('/api/comments', require('./routes/commentRoutes'));
+app.use('/api/attachments', require('./routes/attachmentRoutes'));
+
+// Serve uploaded files
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 app.get('/', (req, res) => {
     res.send('TeamCollab API is running');
 });
+
+// Socket.io
+const io = new Server(server, {
+    cors: {
+        origin: [process.env.CLIENT_URL || "http://localhost:3000", "http://localhost:4000"],
+        methods: ["GET", "POST"]
+    }
+});
+
+// Store online users: userId -> socketId
+const onlineUsers = new Map();
+
+io.on('connection', (socket) => {
+    console.log('New client connected:', socket.id);
+
+    socket.on('user_connected', (userId) => {
+        onlineUsers.set(userId, socket.id);
+        socket.join(`user_${userId}`); // Join personal room
+        io.emit('online_users', Array.from(onlineUsers.keys()));
+        console.log(`User ${userId} is online and joined user_${userId}`);
+    });
+
+    socket.on('join_project', (projectId) => {
+        socket.join(`project_${projectId}`);
+        console.log(`Socket ${socket.id} joined project_${projectId}`);
+    });
+
+    socket.on('disconnect', () => {
+        console.log('Client disconnected:', socket.id);
+        // Find and remove user
+        for (const [userId, socketId] of onlineUsers.entries()) {
+            if (socketId === socket.id) {
+                onlineUsers.delete(userId);
+                io.emit('online_users', Array.from(onlineUsers.keys()));
+                console.log(`User ${userId} went offline`);
+                break;
+            }
+        }
+    });
+});
+
+// Make io accessible in routes
+app.set('io', io);
 
 const PORT = 5000;
 

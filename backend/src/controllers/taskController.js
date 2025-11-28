@@ -2,7 +2,7 @@ const { Task, Project, Activity, User } = require('../models');
 
 exports.createTask = async (req, res) => {
     try {
-        const { title, description, priority, project_id, assignee_id } = req.body;
+        const { title, description, priority, project_id, assignee_id, dueDate } = req.body;
 
         // Verify project ownership or membership (omitted for simplicity)
 
@@ -12,6 +12,7 @@ exports.createTask = async (req, res) => {
             priority,
             project_id,
             assignee_id,
+            dueDate,
             status: 'todo'
         });
 
@@ -34,7 +35,7 @@ exports.createTask = async (req, res) => {
 
 exports.updateTask = async (req, res) => {
     try {
-        const { title, description, priority, status, assignee_id } = req.body;
+        const { title, description, priority, status, assignee_id, dueDate } = req.body;
         const task = await Task.findByPk(req.params.id);
 
         if (!task) {
@@ -48,7 +49,8 @@ exports.updateTask = async (req, res) => {
             description,
             priority,
             status,
-            assignee_id
+            assignee_id,
+            dueDate
         });
 
         if (oldStatus !== status) {

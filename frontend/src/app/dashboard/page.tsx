@@ -30,6 +30,7 @@ interface Project {
     owner: {
         username: string;
     };
+    members?: any[];
 }
 
 export default function Dashboard() {
@@ -61,10 +62,21 @@ export default function Dashboard() {
                 api.get('/projects'),
                 api.get('/projects/stats')
             ]);
-            setProjects(projectsRes.data);
+            // Merge owned and shared projects
+            const allProjects = [...projectsRes.data.owned, ...projectsRes.data.shared];
+            setProjects(allProjects);
             setStats(statsRes.data);
         } catch (error) {
             console.error('Error fetching dashboard data:', error);
+        }
+    };
+
+    const handleRequest = async (projectId: number, userId: number, status: 'active' | 'rejected') => {
+        try {
+            await api.post('/projects/request', { projectId, userId, status });
+            fetchData(); // Refresh to remove the request from list
+        } catch (error) {
+            console.error('Error handling request:', error);
         }
     };
 
@@ -106,7 +118,7 @@ export default function Dashboard() {
         { label: 'Total Projects', value: stats.totalProjects, icon: Folder, color: 'text-blue-500', bg: 'bg-blue-500/10' },
         { label: 'Active Tasks', value: stats.activeTasks, icon: CheckCircle2, color: 'text-violet-500', bg: 'bg-violet-500/10' },
         { label: 'Pending', value: stats.pendingTasks, icon: Clock, color: 'text-orange-500', bg: 'bg-orange-500/10' },
-        { label: 'Team Activity', value: 'View', icon: TrendingUp, color: 'text-green-500', bg: 'bg-green-500/10' },
+        { label: 'Team Activity', value: <Link href="/activity" className="hover:underline">View</Link>, icon: TrendingUp, color: 'text-green-500', bg: 'bg-green-500/10' },
     ];
 
     return (
@@ -127,9 +139,11 @@ export default function Dashboard() {
                                 <Bell className="w-5 h-5" />
                                 <span className="absolute top-2.5 right-2.5 w-2 h-2 bg-red-500 rounded-full border-2 border-slate-900"></span>
                             </button>
-                            <button className="p-2.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all">
-                                <Settings className="w-5 h-5" />
-                            </button>
+                            <Link href="/settings">
+                                <button className="p-2.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all">
+                                    <Settings className="w-5 h-5" />
+                                </button>
+                            </Link>
                         </div>
                     </div>
 
@@ -156,6 +170,51 @@ export default function Dashboard() {
                             </motion.div>
                         ))}
                     </div>
+
+                    {/* Pending Requests Section */}
+                    {projects.some(p => p.members?.some((m: any) => m.ProjectMember?.status === 'pending')) && (
+                        <div className="mb-10">
+                            <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                                <Bell className="w-5 h-5 text-violet-400" />
+                                Pending Join Requests
+                            </h2>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                {projects.flatMap(project =>
+                                    (project.members || [])
+                                        .filter((m: any) => m.ProjectMember?.status === 'pending')
+                                        .map((member: any) => (
+                                            <motion.div
+                                                key={`${project.id}-${member.id}`}
+                                                initial={{ opacity: 0, x: -20 }}
+                                                animate={{ opacity: 1, x: 0 }}
+                                                className="glass-card p-4 rounded-xl flex items-center justify-between border-l-4 border-violet-500"
+                                            >
+                                                <div>
+                                                    <p className="font-bold text-white">{member.username}</p>
+                                                    <p className="text-xs text-slate-400">wants to join <span className="text-violet-300">{project.title}</span></p>
+                                                </div>
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        onClick={() => handleRequest(project.id, member.id, 'active')}
+                                                        className="p-2 bg-emerald-500/20 text-emerald-400 rounded-lg hover:bg-emerald-500/30 transition-colors"
+                                                        title="Accept"
+                                                    >
+                                                        <CheckCircle2 className="w-5 h-5" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleRequest(project.id, member.id, 'rejected')}
+                                                        className="p-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-colors"
+                                                        title="Reject"
+                                                    >
+                                                        <X className="w-5 h-5" />
+                                                    </button>
+                                                </div>
+                                            </motion.div>
+                                        ))
+                                )}
+                            </div>
+                        </div>
+                    )}
 
                     {/* Projects Section Header */}
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">

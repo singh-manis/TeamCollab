@@ -33,6 +33,10 @@ const Task = sequelize.define('Task', {
     position: {
         type: DataTypes.INTEGER,
         defaultValue: 0 // For drag and drop ordering
+    },
+    dueDate: {
+        type: DataTypes.DATE,
+        allowNull: true
     }
 }, {
     timestamps: true

@@ -43,7 +43,7 @@ exports.login = async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        // Check user
+        // Find user
         const user = await User.findOne({ where: { email } });
         if (!user) {
             return res.status(400).json({ message: 'Invalid credentials' });
@@ -55,10 +55,10 @@ exports.login = async (req, res) => {
             return res.status(400).json({ message: 'Invalid credentials' });
         }
 
-        // Create token
+        // Generate JWT
         const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: '1d' });
 
-        res.status(200).json({
+        res.json({
             token,
             user: {
                 id: user.id,
@@ -66,6 +66,17 @@ exports.login = async (req, res) => {
                 email: user.email
             }
         });
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+exports.getAllUsers = async (req, res) => {
+    try {
+        const users = await User.findAll({
+            attributes: ['id', 'username', 'email']
+        });
+        res.json(users);
     } catch (error) {
         res.status(500).json({ message: 'Server error', error: error.message });
     }

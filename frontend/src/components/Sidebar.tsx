@@ -13,20 +13,22 @@ import {
     ChevronLeft,
     Menu,
     Settings,
-    Bell
+    Bell,
+    Folder
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function Sidebar() {
     const [collapsed, setCollapsed] = useState(false);
     const pathname = usePathname();
-    const { user, logout } = useAuth();
+    const { user, logout, unreadCount } = useAuth();
 
     const navItems = [
         { icon: TrendingUp, label: 'Dashboard', href: '/dashboard' },
-        { icon: FileText, label: 'Projects', href: '/dashboard' }, // Mapping both to dashboard for now as we don't have separate pages
-        { icon: Activity, label: 'Activity', href: '#' },
-        { icon: Users, label: 'Team', href: '#' }
+        { icon: FileText, label: 'Projects', href: '/dashboard' },
+        { icon: Folder, label: 'Explore', href: '/explore' },
+        { icon: Activity, label: 'Activity', href: '/activity' },
+        { icon: Users, label: 'Team', href: '/team' }
     ];
 
     return (
@@ -81,11 +83,16 @@ export default function Sidebar() {
                                 key={item.label}
                                 href={item.href}
                                 className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group relative ${isActive
-                                        ? 'bg-gradient-to-r from-violet-600 to-purple-600 shadow-lg shadow-violet-500/30 text-white'
-                                        : 'text-slate-400 hover:bg-slate-700/50 hover:text-white'
+                                    ? 'bg-gradient-to-r from-violet-600 to-purple-600 shadow-lg shadow-violet-500/30 text-white'
+                                    : 'text-slate-400 hover:bg-slate-700/50 hover:text-white'
                                     }`}
                             >
-                                <item.icon className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'}`} />
+                                <div className="relative">
+                                    <item.icon className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'}`} />
+                                    {item.label === 'Team' && unreadCount > 0 && (
+                                        <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-slate-900"></span>
+                                    )}
+                                </div>
                                 {!collapsed && (
                                     <motion.span
                                         initial={{ opacity: 0 }}

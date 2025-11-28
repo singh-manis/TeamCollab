@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import io from 'socket.io-client';
 import { Plus, X, Loader2, Users, Filter, Bell, Settings, Search, MoreHorizontal, Calendar } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import TaskModal from '@/components/TaskModal';
 
 interface Task {
     id: number;
@@ -18,6 +19,8 @@ interface Task {
     status: string;
     priority: string;
     position: number;
+    dueDate?: string;
+    project_id: number;
     assignee?: {
         username: string;
     };
@@ -27,6 +30,13 @@ interface Project {
     id: number;
     title: string;
     description: string;
+    owner: {
+        username: string;
+    };
+    members: {
+        id: number;
+        username: string;
+    }[];
 }
 
 export default function ProjectBoard({ params }: { params: Promise<{ id: string }> }) {
@@ -35,11 +45,7 @@ export default function ProjectBoard({ params }: { params: Promise<{ id: string 
     const [tasks, setTasks] = useState<Task[]>([]);
     const [socket, setSocket] = useState<any>(null);
     const [showTaskModal, setShowTaskModal] = useState(false);
-
-    // Task Form State
-    const [taskTitle, setTaskTitle] = useState('');
-    const [taskDesc, setTaskDesc] = useState('');
-    const [taskPriority, setTaskPriority] = useState('medium');
+    const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 
     const { user, loading } = useAuth();
     const router = useRouter();
@@ -115,23 +121,14 @@ export default function ProjectBoard({ params }: { params: Promise<{ id: string 
         }
     };
 
-    const createTask = async (e: React.FormEvent) => {
-        e.preventDefault();
-        try {
-            await api.post('/tasks', {
-                title: taskTitle,
-                description: taskDesc,
-                priority: taskPriority,
-                project_id: id,
-                status: 'todo'
-            });
-            setShowTaskModal(false);
-            setTaskTitle('');
-            setTaskDesc('');
-            setTaskPriority('medium');
-        } catch (error) {
-            console.error('Error creating task:', error);
-        }
+    const handleEditTask = (task: Task) => {
+        setSelectedTask(task);
+        setShowTaskModal(true);
+    };
+
+    const handleCreateTask = () => {
+        setSelectedTask(null);
+        setShowTaskModal(true);
     };
 
     if (loading || !project) return (
@@ -166,14 +163,14 @@ export default function ProjectBoard({ params }: { params: Promise<{ id: string 
 
                         <div className="flex items-center space-x-4">
                             <div className="flex items-center -space-x-2">
-                                {[1, 2, 3].map((i) => (
-                                    <div key={i} className="w-9 h-9 rounded-full border-2 border-slate-900 bg-slate-800 flex items-center justify-center text-xs font-medium text-slate-300 shadow-sm">
-                                        U{i}
+                                <div className="w-9 h-9 rounded-full border-2 border-slate-900 bg-violet-600 flex items-center justify-center text-xs font-medium text-white shadow-sm" title={`Owner: ${project.owner.username}`}>
+                                    {project.owner.username.charAt(0).toUpperCase()}
+                                </div>
+                                {project.members?.map((member) => (
+                                    <div key={member.id} className="w-9 h-9 rounded-full border-2 border-slate-900 bg-slate-800 flex items-center justify-center text-xs font-medium text-slate-300 shadow-sm" title={member.username}>
+                                        {member.username.charAt(0).toUpperCase()}
                                     </div>
                                 ))}
-                                <button className="w-9 h-9 rounded-full border-2 border-slate-900 bg-slate-800 flex items-center justify-center text-slate-400 hover:bg-slate-700 hover:text-white transition-colors">
-                                    <Plus className="w-4 h-4" />
-                                </button>
                             </div>
 
                             <div className="h-8 w-px bg-slate-800"></div>
@@ -183,7 +180,13 @@ export default function ProjectBoard({ params }: { params: Promise<{ id: string 
                                 <span className="text-sm font-medium">Filter</span>
                             </button>
 
-                            <button className="bg-violet-600 hover:bg-violet-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium shadow-lg shadow-violet-500/20 transition-all flex items-center hover:shadow-violet-500/40">
+                            <button
+                                onClick={() => {
+                                    navigator.clipboard.writeText(window.location.href);
+                                    alert('Project link copied to clipboard! Send it to your team members so they can request to join.');
+                                }}
+                                className="bg-violet-600 hover:bg-violet-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium shadow-lg shadow-violet-500/20 transition-all flex items-center hover:shadow-violet-500/40"
+                            >
                                 <Users className="w-4 h-4 mr-2" />
                                 Share
                             </button>
@@ -202,104 +205,38 @@ export default function ProjectBoard({ params }: { params: Promise<{ id: string 
                                 id="todo"
                                 title="To Do"
                                 tasks={columns.todo}
-                                onAddTask={() => setShowTaskModal(true)}
+                                onAddTask={handleCreateTask}
+                                onTaskClick={handleEditTask}
                             />
                             <Column
                                 id="in_progress"
                                 title="In Progress"
                                 tasks={columns.in_progress}
+                                onTaskClick={handleEditTask}
                             />
                             <Column
                                 id="done"
                                 title="Done"
                                 tasks={columns.done}
+                                onTaskClick={handleEditTask}
                             />
                         </DragDropContext>
                     </div>
                 </div>
             </main>
 
-            {/* Create Task Modal */}
-            <AnimatePresence>
-                {showTaskModal && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4"
-                    >
-                        <motion.div
-                            initial={{ scale: 0.95, opacity: 0, y: 20 }}
-                            animate={{ scale: 1, opacity: 1, y: 0 }}
-                            exit={{ scale: 0.95, opacity: 0, y: 20 }}
-                            className="bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-700"
-                        >
-                            <div className="p-6 border-b border-slate-700 flex justify-between items-center">
-                                <h2 className="text-xl font-bold text-white">Add New Task</h2>
-                                <button onClick={() => setShowTaskModal(false)} className="text-slate-400 hover:text-white transition-colors">
-                                    <X className="w-5 h-5" />
-                                </button>
-                            </div>
-                            <form onSubmit={createTask} className="p-6 space-y-5">
-                                <div>
-                                    <label className="block text-sm font-semibold text-slate-300 mb-2">Title</label>
-                                    <input
-                                        type="text"
-                                        value={taskTitle}
-                                        onChange={(e) => setTaskTitle(e.target.value)}
-                                        className="w-full px-4 py-3 rounded-xl border border-slate-600 bg-slate-900 text-white focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none transition-all placeholder-slate-500"
-                                        placeholder="Task title"
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-semibold text-slate-300 mb-2">Description</label>
-                                    <textarea
-                                        value={taskDesc}
-                                        onChange={(e) => setTaskDesc(e.target.value)}
-                                        rows={3}
-                                        className="w-full px-4 py-3 rounded-xl border border-slate-600 bg-slate-900 text-white focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none transition-all resize-none placeholder-slate-500"
-                                        placeholder="Task details..."
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-semibold text-slate-300 mb-2">Priority</label>
-                                    <div className="grid grid-cols-3 gap-3">
-                                        {['low', 'medium', 'high'].map((p) => (
-                                            <button
-                                                key={p}
-                                                type="button"
-                                                onClick={() => setTaskPriority(p)}
-                                                className={`py-2.5 rounded-xl text-sm font-medium capitalize transition-all border ${taskPriority === p
-                                                        ? 'bg-violet-500/20 border-violet-500 text-violet-300'
-                                                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-white'
-                                                    }`}
-                                            >
-                                                {p}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                                <div className="flex justify-end space-x-3 pt-4">
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowTaskModal(false)}
-                                        className="px-5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-700 font-medium transition-colors"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        className="px-5 py-2.5 rounded-xl bg-violet-600 text-white hover:bg-violet-700 font-medium shadow-lg shadow-violet-500/30 transition-all"
-                                    >
-                                        Create Task
-                                    </button>
-                                </div>
-                            </form>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            <TaskModal
+                isOpen={showTaskModal}
+                onClose={() => setShowTaskModal(false)}
+                task={selectedTask}
+                projectId={Number(id)}
+                onTaskCreated={() => {
+                    fetchProjectData();
+                }}
+                onTaskUpdated={() => {
+                    fetchProjectData();
+                }}
+            />
         </div>
     );
 }
